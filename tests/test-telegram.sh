@@ -77,6 +77,26 @@ PATH="$work/bin:$PATH" TEXT="$work/text" TELEGRAM_MESSAGE_ID_FILE="$work/id" bas
             <b>line</b>" >/dev/null 2>&1' _ "$work/telegram.sh"
 check 'the indentation of the block is not sent' $'<b>title</b>\n<b>line</b>' "$(cat "$work/text")"
 
+# Telegram out of reach (curl exit 35, a TLS failure): the step, under the
+# same shell options as the workflow's, goes on to its next command.
+mkdir "$work/fail-bin"
+cat > "$work/fail-bin/curl" <<'FAKE'
+#!/usr/bin/env bash
+echo called >> "$CALLS"
+exit 35
+FAKE
+chmod +x "$work/fail-bin/curl"
+for stored in '' 7; do
+    : > "$work/calls"
+    if [[ -n $stored ]]; then echo "$stored" > "$work/id"; else rm -f "$work/id"; fi
+    out=$(PATH="$work/fail-bin:$PATH" CALLS="$work/calls" TELEGRAM_MESSAGE_ID_FILE="$work/id" \
+        bash --noprofile --norc -e -o pipefail -c \
+        'source "$1"; send_telegram_message "<b>step</b>" >/dev/null 2>&1; echo continued' _ "$work/telegram.sh" 2>/dev/null || true)
+    check "an unreachable Telegram does not stop the step (stored id: ${stored:-none})" 'continued' "$out"
+done
+check 'with a stored id it tried the edit, then a new message' '2' "$(wc -l < "$work/calls")"
+check 'the stored id stays, so the next step edits that message' '7' "$(cat "$work/id")"
+
 helper() {  # helper CODE -> output of CODE with the helpers defined
     GITHUB_TRIGGERING_ACTOR='a<b' GITHUB_ACTOR=other bash -c 'source "$1"; eval "$2"' _ "$work/telegram.sh" "$1"
 }
