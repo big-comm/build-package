@@ -283,27 +283,30 @@ runs:
 
           id=$(cat "$id_file" 2>/dev/null || true)
           if [[ $id =~ ^[0-9]+$ ]]; then
-            answer=$(curl -s -X POST "$api/editMessageText" \
+            answer=$(curl -sS --connect-timeout 10 --max-time 30 -X POST "$api/editMessageText" \
               -d chat_id="${{ inputs.telegram_chat_id }}" \
               -d message_id="$id" \
               --data-urlencode text="$message" \
               --data-urlencode 'link_preview_options={"is_disabled":true}' \
               -d disable_web_page_preview=true \
-              -d parse_mode="$parse_mode")
+              -d parse_mode="$parse_mode") || answer=
             # Same text as before is not an error: the message already shows it.
             [[ $answer == *'"ok":true'* || $answer == *'message is not modified'* ]] && return 0
           fi
 
-          # Send original message with HTML to Telegram
-          answer=$(curl -s -X POST "$api/sendMessage" \
+          # Send original message with HTML to Telegram. The steps run under
+          # bash -e: a message that cannot reach Telegram, or that it leaves
+          # hanging, must not fail or hold the build, which may already have
+          # published the package.
+          answer=$(curl -sS --connect-timeout 10 --max-time 30 -X POST "$api/sendMessage" \
             -d chat_id="${{ inputs.telegram_chat_id }}" \
             --data-urlencode text="$message" \
             --data-urlencode 'link_preview_options={"is_disabled":true}' \
             -d disable_web_page_preview=true \
-            -d parse_mode="$parse_mode")
+            -d parse_mode="$parse_mode") || answer=
           echo "$answer"
           id=$(sed -n 's/.*"message_id":\([0-9]*\).*/\1/p' <<< "$answer" | head -1)
-          [[ -n $id ]] && echo "$id" > "$id_file"
+          [[ -n $id ]] && echo "$id" > "$id_file" || true
           return 0
         }
         export -f send_telegram_message
