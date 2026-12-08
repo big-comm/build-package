@@ -526,6 +526,17 @@ runs:
           fi
         done
 
+        # Above Manjaro's [core], where biglinux-improve-compatibility puts it on
+        # installed systems: BigLinux builds of packages Manjaro also has. Its
+        # hook adds the section when missing, and a section added in the middle
+        # of a build has no database, so the next pacman call fails.
+        for conf in /etc/pacman.conf /etc/chrootbuild/pacman.conf.x86_64; do
+          if ! grep -qF '[biglinux-priority]' "$conf"; then
+            sudo sed -i '0,/^\[core\]/s//[biglinux-priority]\nSigLevel = PackageRequired\nServer = https:\/\/packages.biglinux.com.br\/$repo\/$arch\n\n[core]/' "$conf"
+            msg_info "Added section: [biglinux-priority] in $conf"
+          fi
+        done
+
         if [ "${{ inputs.build_env }}" == "aur" ] || [ "${{ inputs.branch_type }}" == "aur" ]; then
           msg_raw "Configuring for AUR package: ${{ inputs.package_name }}"
           msg_info '# AUR specific configurations'
