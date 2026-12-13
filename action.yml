@@ -449,8 +449,13 @@ runs:
       run: |
         # Configure build environment - Update and install required dependencies
         source /tmp/send_telegram_message.sh
+        # Every pacman transaction that downloads goes through it, makepkg and
+        # yay included, so a download the CDN cuts does not fail the build.
+        PACMAN=/usr/local/bin/pacman-retry
+        sudo install -m 0755 "${GITHUB_ACTION_PATH:-$GITHUB_WORKSPACE}/scripts/pacman-retry.sh" "$PACMAN"
+        echo "PACMAN=$PACMAN" >> "$GITHUB_ENV"
         replicate '='
-        msg_run 'sudo pacman -Syu --quiet --needed --noconfirm --overwrite \*'
+        msg_run "sudo $PACMAN -Syu --quiet --needed --noconfirm --overwrite \\*"
         replicate '='
 
         # Check installed versions
@@ -561,7 +566,7 @@ runs:
         sudo sed -i '/-Syy/s/-Syy/-Syy git /' /usr/lib/manjaro-chrootbuild/util-chroot.sh
 
         msg_info '# Install commonly needed build dependencies'
-        msg_run "sudo pacman -Sy --needed base-devel git --noconfirm"
+        msg_run "sudo $PACMAN -Sy --needed base-devel git --noconfirm"
 
         replicate '#'
         msg_run 'cat /etc/pacman.conf'
@@ -872,7 +877,7 @@ runs:
             
             if [ ${#all_deps[@]} -gt 0 ]; then
               msg_info "Installing all dependencies (${#all_deps[@]} packages)..."
-              yay -Sy --asdeps --needed --noanswerdiff --noconfirm "${all_deps[@]}" || {
+              yay --pacman "$PACMAN" -Sy --asdeps --needed --noanswerdiff --noconfirm "${all_deps[@]}" || {
                 msg_warning "Error installing dependencies"
                 return 1
               }
