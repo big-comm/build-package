@@ -8,7 +8,8 @@
 
 set -euo pipefail
 
-manjaro=${MANJARO_REPO:-https://mirrors.manjaro.org/repo}
+# mirrors.manjaro.org answers 403 to GitHub's runners.
+manjaro=${MANJARO_REPO:-https://mirrors.ocf.berkeley.edu/manjaro}
 community=${COMMUNITY_REPO:-https://repo.communitybig.org}
 source_url=https://github.com/big-comm/big-gnome-center
 
