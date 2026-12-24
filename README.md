@@ -8,6 +8,7 @@ This repository contains GitHub Actions workflows and a custom action for buildi
 2. [Workflows](#workflows)
    - [AUR Package Build](#aur-package-build)
    - [Build Package](#build-package)
+   - [Follow gjs and mutter](#follow-gjs-and-mutter)
 3. [Custom Action](#custom-action)
 4. [Usage](#usage)
 5. [Input Parameters](#input-parameters)
@@ -51,6 +52,14 @@ Key features:
 - Supports debug sessions with tmate
 - Integrates with Telegram for notifications
 - Captures start and end times to calculate build duration
+
+### Follow gjs and mutter
+
+**File:** `smooth-packages.yml`
+
+`gjs-smooth` and `mutter-smooth` only work with the `gjs` and `mutter` they were built for. Every day, `scripts/smooth-packages.sh` compares them with Manjaro and builds the ones that are missing or fell behind: `community-testing` follows Manjaro testing, `community-stable` follows Manjaro stable. The recipes come from the `main` branch of `big-gnome-center`.
+
+The job waits for the builds and fails with them, so a patch that no longer applies is reported on Telegram and by GitHub's email. Until a new build is out, the packages step aside and the original libraries are used.
 
 ## Custom Action
 
@@ -140,7 +149,7 @@ The custom action supports the following input parameters:
 
 - `build_env`: Build environment (testing, extra, stable, or aur)
 - `source`: Custom package repo source
-- `manjaro_branch`: Manjaro branch to build
+- `manjaro_branch`: Manjaro branch to build on, `stable` (default) or `testing`
 - `custom_repo`: Custom repo
 - `multilib`: Build multilib package
 - `repo`: Package repo

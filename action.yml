@@ -10,7 +10,7 @@ inputs:
     description: "Custom package repo source"
     required: false
   manjaro_branch:
-    description: "Manjaro branch to build"
+    description: "Manjaro branch to build on (stable or testing)"
     default: stable
     required: false
   custom_repo:
@@ -493,6 +493,12 @@ runs:
         echo 'Server = ${{ inputs.pacman_mirror }}' | sudo tee -a /etc/pacman.d/mirrorlist
         echo 'Server = https://linorg.usp.br/manjaro/testing/$repo/$arch' | sudo tee -a /etc/pacman.d/mirrorlist
         echo 'Server = https://manjaro.c3sl.ufpr.br/testing/$repo/$arch' | sudo tee -a /etc/pacman.d/mirrorlist
+        # The image is Manjaro stable; a testing build moves all of it to testing.
+        sync=(-Sy)
+        if [[ "${{ inputs.manjaro_branch }}" == "testing" ]]; then
+          sudo sed -i 's|/stable/|/testing/|' /etc/pacman.d/mirrorlist
+          sync=(-Syyu --overwrite '*')
+        fi
 
         replicate '-'
         msg_run 'cat /etc/pacman.d/mirrorlist'
@@ -566,7 +572,7 @@ runs:
         sudo sed -i '/-Syy/s/-Syy/-Syy git /' /usr/lib/manjaro-chrootbuild/util-chroot.sh
 
         msg_info '# Install commonly needed build dependencies'
-        msg_run "sudo $PACMAN -Sy --needed base-devel git --noconfirm"
+        msg_run "sudo $PACMAN ${sync[*]@Q} --needed base-devel git --noconfirm"
 
         replicate '#'
         msg_run 'cat /etc/pacman.conf'
