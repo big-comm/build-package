@@ -8,34 +8,47 @@
 
 set -euo pipefail
 
-# mirrors.manjaro.org answers 403 to GitHub's runners.
-manjaro=${MANJARO_REPO:-https://mirrors.ocf.berkeley.edu/manjaro}
-community=${COMMUNITY_REPO:-https://repo.communitybig.org}
 source_url=https://github.com/big-comm/big-gnome-center
 
 die() { echo "error: $*" >&2; exit 1; }
 
-# Lists "name version-release" of every package in the database at $1.
+# Lists what Manjaro $1 and community-$1 have, as `pacman -Sl` prints it. It runs
+# where the packages are built, to see the versions a build would see: curl gets a
+# 403 on GitHub's runners.
 list() {
-  local entries
-  entries=$(curl -fsSL --retry 3 --max-time 120 "$1" | tar -tzf -) || return
-  sed -nE 's|^(.+)-([^-]+-[^-]+)/$|\1 \2|p' <<<"$entries"
+  docker run --rm -i --user root talesam/community-build:latest bash -s -- "$1" <<'CONTAINER'
+set -euo pipefail
+sed -i "s|/stable/|/$1/|" /etc/pacman.d/mirrorcdn /etc/pacman.d/mirrorlist
+cat > /tmp/pacman.conf <<CONF
+[options]
+Architecture = x86_64
+SigLevel = Required DatabaseOptional
+[extra]
+Include = /etc/pacman.d/mirrorcdn
+[community-$1]
+SigLevel = Never
+Server = https://repo.communitybig.org/\$repo/\$arch
+CONF
+mkdir /tmp/db
+pacman -Sy --config /tmp/pacman.conf --dbpath /tmp/db >&2
+pacman -Sl --config /tmp/pacman.conf --dbpath /tmp/db
+CONTAINER
 }
 
+# version LIST REPOSITORY NAME
 version() {
-  awk -v name="$2" '$1 == name { print $2 }' <<<"$1"
+  awk -v repo="$2" -v name="$3" '$1 == repo && $2 == name { print $3 }' <<<"$1"
 }
 
 requests=()
 for branch in testing stable; do
-  upstream=$(list "$manjaro/$branch/extra/x86_64/extra.db")
-  published=$(list "$community/community-$branch/x86_64/community-$branch.db")
+  packages=$(list "$branch") || die "cannot read the $branch repositories"
   for name in gjs mutter; do
-    wanted=$(version "$upstream" "$name")
+    wanted=$(version "$packages" extra "$name")
     [[ -n $wanted ]] || die "Manjaro $branch has no $name"
     # 51.2-2 is built as 51.2.r2-1
     wanted=${wanted%-*}.r${wanted##*-}
-    have=$(version "$published" "$name-smooth")
+    have=$(version "$packages" "community-$branch" "$name-smooth")
 
     if [[ ${have%-*} == "$wanted" ]]; then
       echo "$branch: $name-smooth $have is up to date"

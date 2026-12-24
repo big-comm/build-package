@@ -16,17 +16,13 @@ check() {
   if "$@"; then echo "ok   $name"; else echo "FAIL $name"; failures=$((failures + 1)); fi
 }
 
-# db FILE ENTRY...: a pacman database with these package directories.
-db() {
-  local file=$1 entries; shift
-  entries=$(mktemp -d -p "$work")
-  mkdir -p "$(dirname "$file")"
-  (cd "$entries" && mkdir -p placeholder-1-1 "$@")
-  tar -czf "$file" -C "$entries" placeholder-1-1 "$@"
+# packages BRANCH LINE...: what pacman -Sl prints for that branch.
+packages() {
+  printf '%s\n' "${@:2}" "extra mutter-devkit 1-1" > "$work/$1"
 }
 
 run() {
-  MANJARO_REPO=file://$work COMMUNITY_REPO=file://$work POLL_SECONDS=0 GITHUB_REPOSITORY=o/r \
+  WORK=$work POLL_SECONDS=0 GITHUB_REPOSITORY=o/r \
     PATH="$work/bin:$PATH" CALLS="$work/calls" BUILD="${1-0}" "$script" >"$work/out" 2>&1
 }
 
@@ -47,22 +43,29 @@ case "$*" in
   *) exit 99 ;;
 esac
 FAKE
-chmod +x "$work/bin/gh"
+cat > "$work/bin/docker" <<'FAKE'
+#!/bin/bash
+# The branch is the last argument.
+cat "$WORK/${*: -1}"
+FAKE
+chmod +x "$work/bin/gh" "$work/bin/docker"
 
-testing=$work/community-testing/x86_64/community-testing.db
-stable=$work/community-stable/x86_64/community-stable.db
-db "$work/testing/extra/x86_64/extra.db" gjs-2:1.90.2-1 mutter-51.2-2 mutter-devkit-51.2-2
-db "$work/stable/extra/x86_64/extra.db" gjs-2:1.90.2-1 mutter-51.2-1 mutter-devkit-51.2-1
+manjaro_testing=("extra gjs 2:1.90.2-1" "extra mutter 51.2-2")
+manjaro_stable=("extra gjs 2:1.90.2-1" "extra mutter 51.2-1")
 
 : > "$work/calls"
-db "$testing" gjs-smooth-2:1.90.2.r1-3 mutter-smooth-51.2.r2-1
-db "$stable" gjs-smooth-2:1.90.2.r1-3 mutter-smooth-51.2.r1-1
+packages testing "${manjaro_testing[@]}" \
+  "community-testing gjs-smooth 2:1.90.2.r1-3" "community-testing mutter-smooth 51.2.r2-1"
+packages stable "${manjaro_stable[@]}" \
+  "community-stable gjs-smooth 2:1.90.2.r1-3" "community-stable mutter-smooth 51.2.r1-1"
 run
 check "all current: succeeds" [ $? -eq 0 ]
 check "and builds nothing" [ ! -s "$work/calls" ]
 
-db "$testing" gjs-smooth-2:1.90.2.r1-1 mutter-smooth-51.2.r1-4
-db "$stable" mutter-smooth-51.2.r1-1
+packages testing "${manjaro_testing[@]}" \
+  "community-testing gjs-smooth 2:1.90.2.r1-1" "community-testing mutter-smooth 51.2.r1-4"
+packages stable "${manjaro_stable[@]}" \
+  "community-stable mutter-smooth 51.2.r1-1"
 run
 check "outdated and missing: succeeds" [ $? -eq 0 ]
 check "and builds only those" \
@@ -75,7 +78,7 @@ run 1
 check "a failed build is an error" [ $? -ne 0 ]
 
 : > "$work/calls"
-unlink "$testing"
+unlink "$work/testing"
 run
 check "an unreadable database is an error" [ $? -ne 0 ]
 check "and builds nothing" [ ! -s "$work/calls" ]
