@@ -496,7 +496,7 @@ runs:
         # The image is Manjaro stable; a testing build moves all of it to testing.
         sync=(-Sy)
         if [[ "${{ inputs.manjaro_branch }}" == "testing" ]]; then
-          sudo sed -i 's|/stable/|/testing/|' /etc/pacman.d/mirrorlist
+          sudo sed -i 's|/stable/|/testing/|' /etc/pacman.d/mirrorcdn /etc/pacman.d/mirrorlist
           sync=(-Syyu --overwrite '*')
         fi
 
